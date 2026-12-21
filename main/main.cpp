@@ -15,10 +15,10 @@
 #define JOY_X_CHAN     ADC_CHANNEL_3
 #define JOY_Y_CHAN     ADC_CHANNEL_4
 
-#define BTN_DRAW_PIN   7  // Hold to draw/erase
-#define BTN_COLOR_PIN  15 // Press=Toggle Palette, Hold=Color Wheel
-#define BTN_UNDO_PIN   16 // Press=UNDO, Hold=CLEAR
-#define BTN_TOOL_PIN   17 // Press=Cycle, Hold=Toggle Brush/Eraser
+#define BTN_DRAW_PIN   8  // Hold to draw/erase            (B4)
+#define BTN_COLOR_PIN  7  // Press=Toggle Palette, Hold=Color Wheel  (B1)
+#define BTN_UNDO_PIN   2  // Press=UNDO, Hold=CLEAR        (B3)
+#define BTN_TOOL_PIN   1  // Press=Cycle, Hold=Toggle Brush/Eraser   (B2)
 
 /* Display Config */
 class LGFX : public lgfx::LGFX_Device {
@@ -37,14 +37,14 @@ public:
             cfg.pin_sclk = 12; 
             cfg.pin_mosi = 11; 
             cfg.pin_miso = -1; 
-            cfg.pin_dc   = 10;
+            cfg.pin_dc   = 9;
             _bus_instance.config(cfg);
             _panel_instance.setBus(&_bus_instance);
         }
         {
             auto cfg = _panel_instance.config();
-            cfg.pin_cs   = 9;
-            cfg.pin_rst  = 21;
+            cfg.pin_cs   = 10;
+            cfg.pin_rst  = 14;
             cfg.panel_width  = 320; 
             cfg.panel_height = 480;
             cfg.readable = false;
@@ -60,28 +60,47 @@ LGFX_Sprite canvas(&lcd);
 LGFX_Sprite cursorSprite(&lcd); 
 adc_oneshot_unit_handle_t adc1_handle;
 
-/* Undo setup */
+/* Undo setup — bounding-box snapshots: each entry stores only the
+   rect of the canvas the stroke actually touched. */
 struct Snapshot {
+    int x, y, w, h;
     uint16_t* buffer;
 };
 std::vector<Snapshot> undoStack;
 const int MAX_UNDOS = 20;
+const int CANVAS_W = 480;
+const int CANVAS_H = 320;
 
-void saveSnapshot() {
-    uint16_t* newBuf = (uint16_t*)heap_caps_malloc(320 * 480 * 2, MALLOC_CAP_SPIRAM);
-    if (newBuf == NULL) return;
-    memcpy(newBuf, canvas.getBuffer(), 320 * 480 * 2);
-    undoStack.push_back({newBuf});
+void pushSnapshot(Snapshot s) {
+    undoStack.push_back(s);
     if (undoStack.size() > MAX_UNDOS) {
         free(undoStack.front().buffer);
         undoStack.erase(undoStack.begin());
     }
 }
 
+// Save the entire canvas (used by Clear).
+void saveFullSnapshot() {
+    uint16_t* buf = (uint16_t*)heap_caps_malloc(CANVAS_W * CANVAS_H * 2, MALLOC_CAP_SPIRAM);
+    if (!buf) return;
+    memcpy(buf, canvas.getBuffer(), CANVAS_W * CANVAS_H * 2);
+    pushSnapshot({0, 0, CANVAS_W, CANVAS_H, buf});
+}
+
+// Crop a rect out of a full pre-stroke buffer and push it as a snapshot.
+void saveRectSnapshot(const uint16_t* fullBuf, int x, int y, int w, int h) {
+    uint16_t* buf = (uint16_t*)heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
+    if (!buf) return;
+    for (int row = 0; row < h; row++) {
+        memcpy(buf + row * w, fullBuf + (y + row) * CANVAS_W + x, w * 2);
+    }
+    pushSnapshot({x, y, w, h, buf});
+}
+
 void performUndo() {
     if (undoStack.empty()) return;
     Snapshot last = undoStack.back();
-    memcpy(canvas.getBuffer(), last.buffer, 320 * 480 * 2);
+    canvas.pushImage(last.x, last.y, last.w, last.h, last.buffer);
     free(last.buffer);
     undoStack.pop_back();
     canvas.pushSprite(0, 0);
@@ -206,22 +225,27 @@ extern "C" void app_main(void)
     float cursor_x = 240.0, cursor_y = 160.0;
     int prev_x = 240, prev_y = 160;
 
-    saveSnapshot();
     canvas.pushSprite(0, 0);
 
     /* Input States */
-    int last_tool_state = 1; 
+    int last_tool_state = 1;
     int64_t tool_press_start = 0;
     bool tool_handled = false;
 
     int last_undo_state = 1;
     int64_t undo_press_start = 0;
     bool undo_handled = false;
-    
+
     bool was_drawing = false;
 
-    const int DEADZONE = 120;
-    const float MAX_SPEED = 2; 
+    /* Per-stroke pre-image + dirty bbox.
+       Allocated on press, cropped to bbox and committed on release. */
+    uint16_t* pre_stroke_buf = nullptr;
+    int dirty_l = 0, dirty_r = 0, dirty_t = 0, dirty_b = 0;
+    bool dirty_valid = false;
+
+    const int DEADZONE = 250;
+    const float MAX_SPEED = 2;
     const float DIVISOR = 2000.0 / MAX_SPEED;
 
     while (1) {
@@ -326,13 +350,13 @@ extern "C" void app_main(void)
                 undo_handled = false;
             } else {
                 if (!undo_handled && (now - undo_press_start > 800)) {
-                    saveSnapshot(); 
+                    saveFullSnapshot();
                     canvas.fillScreen(TFT_WHITE);
                     canvas.pushSprite(0, 0);
                     undo_handled = true;
                 }
             }
-        } else { 
+        } else {
             if (last_undo_state == 0 && !undo_handled) performUndo();
         }
         last_undo_state = btn_undo;
@@ -362,17 +386,49 @@ extern "C" void app_main(void)
         bool moved = (curr_ix != prev_x || curr_iy != prev_y);
         bool drawing = (btn_draw == 0);
 
-        if (drawing && !was_drawing) saveSnapshot();
+        // On press: snapshot the full canvas to a scratch buffer and reset the bbox.
+        if (drawing && !was_drawing) {
+            pre_stroke_buf = (uint16_t*)heap_caps_malloc(CANVAS_W * CANVAS_H * 2, MALLOC_CAP_SPIRAM);
+            if (pre_stroke_buf) memcpy(pre_stroke_buf, canvas.getBuffer(), CANVAS_W * CANVAS_H * 2);
+            dirty_valid = false;
+        }
+
+        // On release: crop the pre-image to the dirty bbox and commit to the undo stack.
+        if (!drawing && was_drawing) {
+            if (pre_stroke_buf) {
+                if (dirty_valid) {
+                    saveRectSnapshot(pre_stroke_buf, dirty_l, dirty_t,
+                                     dirty_r - dirty_l + 1, dirty_b - dirty_t + 1);
+                }
+                free(pre_stroke_buf);
+                pre_stroke_buf = nullptr;
+            }
+        }
         was_drawing = drawing;
 
         if (moved || drawing) {
             if (moved) restoreBackgroundAt(prev_x, prev_y);
-            
+
             if (drawing) {
                 uint16_t c = is_eraser ? TFT_WHITE : current_color;
-                canvas.fillCircle(curr_ix, curr_iy, getBrushSize(), c);
+                int r = getBrushSize();
+                canvas.fillCircle(curr_ix, curr_iy, r, c);
+
+                int l  = curr_ix - r; if (l < 0) l = 0;
+                int rr = curr_ix + r; if (rr > CANVAS_W - 1) rr = CANVAS_W - 1;
+                int t  = curr_iy - r; if (t < 0) t = 0;
+                int bb = curr_iy + r; if (bb > CANVAS_H - 1) bb = CANVAS_H - 1;
+                if (!dirty_valid) {
+                    dirty_l = l; dirty_r = rr; dirty_t = t; dirty_b = bb;
+                    dirty_valid = true;
+                } else {
+                    if (l  < dirty_l) dirty_l = l;
+                    if (rr > dirty_r) dirty_r = rr;
+                    if (t  < dirty_t) dirty_t = t;
+                    if (bb > dirty_b) dirty_b = bb;
+                }
             }
-            
+
             drawCursorAt(curr_ix, curr_iy);
             prev_x = curr_ix;
             prev_y = curr_iy;
