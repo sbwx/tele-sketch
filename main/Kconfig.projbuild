@@ -1,0 +1,43 @@
+menu "tele-sketch"
+
+config TS_WIFI_SSID
+    string "WiFi SSID"
+    default ""
+    help
+        Seeded into NVS on first boot. After that NVS wins, so changing
+        networks does not need a rebuild.
+
+config TS_WIFI_PASS
+    string "WiFi password"
+    default ""
+
+config TS_MQTT_URI
+    string "Broker URI"
+    default "wss://mqtt.example.com/mqtt"
+    help
+        Websocket on 443 rather than native MQTT on 8883, so it goes
+        through a Cloudflare tunnel.
+
+config TS_MQTT_USER
+    string "Broker username"
+    default ""
+
+config TS_MQTT_PASS
+    string "Broker password"
+    default ""
+
+config TS_ROOM
+    string "Room"
+    default "studio"
+    help
+        Both boards have to agree on this, it picks the topic.
+
+config TS_DEV_ID
+    int "Device id"
+    range 1 65535
+    default 1
+    help
+        Has to differ between the two boards. It tags every event and
+        decides whose strokes undo takes back.
+
+endmenu

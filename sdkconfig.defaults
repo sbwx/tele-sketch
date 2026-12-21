@@ -1,0 +1,17 @@
+# Settings the project will not run without. sdkconfig itself is generated
+# and ignored, so anything essential has to live here.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+# 8MB flash, 2MB quad PSRAM (WROOM-1-N8R2)
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# Bigger app slot for the wifi and TLS stacks, plus a slot for the canvas
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+CONFIG_FREERTOS_HZ=100

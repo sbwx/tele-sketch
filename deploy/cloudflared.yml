@@ -1,0 +1,12 @@
+# Publishes the broker as wss://mqtt.<your domain>/mqtt on 443.
+# Cloudflare's free plan proxies HTTP and HTTPS only, so websockets are
+# what makes this work. Native MQTT on 8883 would need Spectrum.
+
+tunnel: PUT-TUNNEL-ID-HERE
+credentials-file: /etc/cloudflared/PUT-TUNNEL-ID-HERE.json
+
+ingress:
+  - hostname: mqtt.example.com
+    path: /mqtt
+    service: ws://localhost:9001
+  - service: http_status:404

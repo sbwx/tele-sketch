@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tele-sketch</title>
+<style>
+    body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: #202124;
+        color: #c9cbcf;
+        font: 14px system-ui, sans-serif;
+    }
+    canvas {
+        width: min(96vw, 960px);
+        image-rendering: pixelated;
+        border-radius: 4px;
+        box-shadow: 0 4px 24px #0008;
+    }
+    #bar { display: flex; gap: 16px; align-items: center; }
+    #dot { width: 9px; height: 9px; border-radius: 50%; background: #d4504a; }
+    #dot.up { background: #4a9d5f; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    input {
+        background: #2c2e32; color: inherit; font: inherit;
+        border: 1px solid #45484d; border-radius: 3px; padding: 5px 8px;
+    }
+    button {
+        background: #45484d; color: inherit; font: inherit;
+        border: 0; border-radius: 3px; padding: 5px 14px; cursor: pointer;
+    }
+</style>
+
+<canvas id="paper" width="480" height="320"></canvas>
+
+<div id="bar">
+    <span id="dot"></span>
+    <span id="status">not connected</span>
+    <span id="count"></span>
+</div>
+
+<form id="setup">
+    <input id="url" size="34" placeholder="wss://mqtt.example.com/mqtt">
+    <input id="room" size="10" placeholder="room" value="studio">
+    <input id="user" size="10" placeholder="user">
+    <input id="pass" size="10" type="password" placeholder="password">
+    <button>watch</button>
+</form>
+
+<script type="module">
+import { MqttWatcher } from './mqtt.js';
+
+const paper = document.getElementById('paper');
+const ctx = paper.getContext('2d');
+const dot = document.getElementById('dot');
+const status = document.getElementById('status');
+const count = document.getElementById('count');
+
+const EV_CLEAR = 0x02, EV_UNDO = 0x04, EV_PALETTE = 0x08;
+const W = 480, H = 320;
+
+let log = [];
+let bg = 0xffff;
+
+function css(c565) {
+    const r = (c565 >> 11) & 0x1f, g = (c565 >> 5) & 0x3f, b = c565 & 0x1f;
+    return `rgb(${(r * 255 / 31) | 0},${(g * 255 / 63) | 0},${(b * 255 / 31) | 0})`;
+}
+
+// Same stamping the board does, so both ends agree pixel for pixel
+function stroke(e) {
+    const dx = e.x1 - e.x0, dy = e.y1 - e.y0;
+    const span = Math.max(Math.abs(dx), Math.abs(dy));
+    const steps = Math.max(1, Math.floor(span / e.size));
+
+    ctx.fillStyle = css(e.colour);
+    for (let i = 0; i <= steps; i++) {
+        ctx.beginPath();
+        ctx.arc(e.x0 + (dx * i) / steps, e.y0 + (dy * i) / steps, e.size, 0, 6.2832);
+        ctx.fill();
+    }
+}
+
+function repaint() {
+    ctx.fillStyle = css(bg);
+    ctx.fillRect(0, 0, W, H);
+    for (const e of log) stroke(e);
+    count.textContent = log.length + ' segments';
+}
+
+function apply(e) {
+    if (e.flags & EV_CLEAR) {
+        log = [];
+        repaint();
+        return;
+    }
+
+    if (e.flags & EV_PALETTE) {
+        bg = e.colour;
+        repaint();
+        return;
+    }
+
+    if (e.flags & EV_UNDO) {
+        // Rebuilding from scratch is cheap here, unlike on the board
+        log = log.filter(p => !(p.dev === e.dev && p.stroke === e.stroke));
+        repaint();
+        return;
+    }
+
+    log.push(e);
+    stroke(e);
+    count.textContent = log.length + ' segments';
+}
+
+function unpack(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let at = 0; at + 20 <= bytes.byteLength; at += 20) {
+        apply({
+            seq:    view.getUint32(at, true),
+            dev:    view.getUint16(at + 4, true),
+            stroke: view.getUint16(at + 6, true),
+            x0:     view.getInt16(at + 8, true),
+            y0:     view.getInt16(at + 10, true),
+            x1:     view.getInt16(at + 12, true),
+            y1:     view.getInt16(at + 14, true),
+            colour: view.getUint16(at + 16, true),
+            size:   bytes[at + 18],
+            flags:  bytes[at + 19],
+        });
+    }
+}
+
+repaint();
+
+// Remember the last setup so a reload just reconnects
+const saved = JSON.parse(localStorage.getItem('tele-sketch') || '{}');
+for (const k of ['url', 'room', 'user', 'pass']) {
+    if (saved[k]) document.getElementById(k).value = saved[k];
+}
+
+document.getElementById('setup').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+
+    const cfg = {
+        url:  document.getElementById('url').value.trim(),
+        room: document.getElementById('room').value.trim(),
+        user: document.getElementById('user').value.trim(),
+        pass: document.getElementById('pass').value,
+    };
+    localStorage.setItem('tele-sketch', JSON.stringify(cfg));
+
+    log = [];
+    repaint();
+
+    const watcher = new MqttWatcher(cfg.url, {
+        topic: `tele/${cfg.room}/+/strokes`,
+        username: cfg.user,
+        password: cfg.pass,
+    });
+
+    watcher.onStatus = (s) => {
+        status.textContent = s;
+        dot.classList.toggle('up', s === 'online');
+    };
+    watcher.onEvents = unpack;
+    watcher.connect();
+});
+</script>
