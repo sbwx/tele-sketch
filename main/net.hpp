@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-/* Settings live in NVS, seeded from Kconfig the first time the board boots */
+/* Settings. NVS, seeded from Kconfig on first boot. */
 struct NetSettings {
     char ssid[33];
     char pass[65];
@@ -19,7 +19,7 @@ void settingsLoad();
 void wifiStart();
 bool wifiUp();
 
-/* The link. Nothing here ever blocks the draw loop. */
+/* Link. Nothing here blocks the draw loop. */
 #include "strokes.hpp"
 
 void linkStart();

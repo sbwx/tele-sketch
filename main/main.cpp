@@ -375,7 +375,7 @@ extern "C" void app_main(void)
             if (big_change) {
                 canvas.pushSprite(0, 0);
             } else {
-                // Clipped, a whole canvas push per batch would stall the loop
+                // Clipped, a full push per batch would stall the loop
                 lcd.setClipRect(pl, pt, pr - pl + 1, pb - pt + 1);
                 canvas.pushSprite(0, 0);
                 lcd.clearClipRect();
@@ -417,7 +417,7 @@ extern "C" void app_main(void)
         if (moved || drawing) {
             if (moved) restoreBackgroundAt(prev_x, prev_y);
 
-            // Holding still would log the same segment over and over
+            // Don't log the same segment while the stick is still
             if (drawing && (moved || just_pressed)) {
                 StrokeEvent e = {};
                 e.seq    = next_seq++;

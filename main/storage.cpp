@@ -10,7 +10,7 @@
 #define ENC_RAW 0
 #define ENC_RLE 1
 
-// RLE that does worse than this falls back to raw, which always fits
+// Worse than this and we write it flat instead
 #define PACK_CAP (256 * 1024)
 
 struct CanvasHeader {

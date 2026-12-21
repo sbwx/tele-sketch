@@ -1,6 +1,5 @@
 #pragma once
 
-// Keeps the canvas across a reset. Pixels, not the stroke log, because
-// anything baked into the baseline is no longer in the log to replay.
+// Keeps the canvas across a reset. Pixels, not the log, the log gets baked.
 bool saveCanvas();
 bool loadCanvas();

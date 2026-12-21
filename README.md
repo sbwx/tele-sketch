@@ -1,21 +1,20 @@
 # tele-sketch: Real-time Wireless Sketching with ESP-IDF
 
 **`tele-sketch`** is an ESP-IDF project for sketching together over a long distance. Two
-boards share one canvas, each with a joystick and a 4" TFT. Stroke events travel between
-them over MQTT, so the two ends do not have to be on the same network or even in the same
-country.
+boards share a single canvas, each with a joystick and a 4" TFT. Stroke events are sent
+between them over MQTT, so the two boards do not need to be on the same network.
 
 ---
 
 ## Features
 
-* **Long Distance:** Both boards dial out to a broker, so neither needs a public address
-  and neither cares what router it sits behind.
+* **Long Distance:** Both boards connect out to a broker, so neither needs a public
+  address and neither has to be port forwarded.
 * **Shared Canvas:** Strokes, undo, clear and palette changes all travel both ways.
-* **Works Offline:** The sketchpad is fully usable with no network at all. Strokes drawn
-  while a board is off are queued by the broker and arrive when it comes back.
-* **Undo by Replay:** Undo rebuilds the affected patch from a stroke log, so taking back
-  your own stroke never rubs out part of your peer's.
+* **Works Offline:** The sketchpad still works with no network. Strokes drawn while a
+  board is off are queued by the broker and delivered when it reconnects.
+* **Undo by Replay:** Undo rebuilds the affected area from a stroke log, so taking back
+  your own stroke does not erase part of the other board's.
 * **Joystick Controls:** Analog cursor, calibrated at boot, speed scaled to deflection.
 * **Colour Wheel:** Hold the colour button and aim the stick. Angle picks hue, distance
   picks intensity.

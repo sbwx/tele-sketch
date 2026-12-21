@@ -91,7 +91,7 @@ void undo_only_takes_the_last_stroke() {
 }
 
 void fast_moves_leave_no_gap() {
-    // The old code stamped one circle per frame, so a quick flick dotted
+    // A quick flick used to leave dots instead of a line
     int sizes[] = {2, 4, 8, 24};
     for (int si = 0; si < 4; si++) {
         int r = sizes[si];
@@ -156,7 +156,7 @@ void strokes_stay_inside_the_canvas() {
 }
 
 void undo_leaves_the_other_device_alone() {
-    // The whole reason undo replays instead of restoring a rectangle
+    // Why undo replays instead of restoring a rectangle
     reset();
     const int mine[][2]  = {{100, 160}, {300, 160}};
     const int theirs[][2] = {{200, 100}, {200, 220}};

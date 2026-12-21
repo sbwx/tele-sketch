@@ -10,7 +10,7 @@
 const int CANVAS_W = 480;
 const int CANVAS_H = 320;
 
-// Room for about 20k segments, near enough 400kB of PSRAM
+// About 400kB of PSRAM
 const int MAX_EVENTS = 20000;
 
 // Owned by whoever set up the display

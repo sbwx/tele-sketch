@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-/* One drawn segment. Same shape on the wire as in the log. */
+/* One drawn segment, same shape in the log and on the wire */
 #define EV_ERASER 0x01
 #define EV_CLEAR  0x02
 #define EV_UNDO   0x04
@@ -19,6 +19,5 @@ struct StrokeEvent {
     uint8_t  flags;
 };
 
-/* On the wire: events back to back, little endian, exactly as laid out
-   here. 20 bytes each, so a payload holds len / 20 of them. */
+/* On the wire: events back to back, little endian, 20 bytes each */
 static_assert(sizeof(StrokeEvent) == 20, "wire format is 20 bytes per event");

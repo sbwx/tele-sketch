@@ -41,7 +41,7 @@ uint16_t hsv_to_rgb565(float h, float s, float v) {
 }
 
 /* Painting */
-// Stamp down the whole segment, a fast flick used to skip pixels
+// Stamp along the segment, a fast flick used to skip pixels
 void drawStroke(LGFX_Sprite& dst, int x0, int y0, int x1, int y1, int r, uint16_t c) {
     int dx = x1 - x0;
     int dy = y1 - y0;
@@ -55,13 +55,12 @@ void drawStroke(LGFX_Sprite& dst, int x0, int y0, int x1, int y1, int r, uint16_
     }
 }
 
-// Flip the paper and the plain ink over, coloured strokes stay put
+// Swap paper and plain ink, colours stay put
 void swapPalette(uint16_t a, uint16_t b) {
     uint16_t* buf = (uint16_t*)canvas.getBuffer();
     if (!buf) return;
 
-    // The sprite keeps 565 byte swapped, so find out what these two look
-    // like in memory rather than assuming
+    // Sprite words are byte swapped, so look them up first
     uint16_t keep = buf[0];
     canvas.drawPixel(0, 0, a); uint16_t raw_a = buf[0];
     canvas.drawPixel(0, 0, b); uint16_t raw_b = buf[0];
@@ -74,8 +73,7 @@ void swapPalette(uint16_t a, uint16_t b) {
 }
 
 /* Canvas Packing */
-// Runs of (count, value) over the raw sprite words. Line art is nearly all
-// paper, so this usually comes out tiny. Caller handles it not fitting.
+// Runs of (count, value). Line art is mostly paper so it packs small.
 int rleEncode(const uint16_t* src, int pixels, uint8_t* out, int cap) {
     int used = 0;
     int i = 0;
@@ -105,8 +103,7 @@ bool rleDecode(const uint8_t* in, int len, uint16_t* dst, int pixels) {
 }
 
 /* Stroke Log */
-// baseline holds the canvas as it was before strokeLog[0], so undo can
-// rebuild any patch by restoring from it and replaying what is left.
+// baseline is the canvas as it was before strokeLog[0]
 LGFX_Sprite baseline;
 StrokeEvent* strokeLog = nullptr;
 int logCount = 0;
@@ -146,7 +143,7 @@ bool logInit() {
     return true;
 }
 
-// Copy a patch straight across, both sprites are the same format
+// Same format both sides, straight copy
 void copyPatch(LGFX_Sprite& from, LGFX_Sprite& to, const Box& box) {
     uint16_t* src = (uint16_t*)from.getBuffer();
     uint16_t* dst = (uint16_t*)to.getBuffer();
@@ -156,8 +153,7 @@ void copyPatch(LGFX_Sprite& from, LGFX_Sprite& to, const Box& box) {
     }
 }
 
-// Full log, so fold the oldest quarter into the baseline and shuffle up.
-// Anything folded in is past the undo horizon.
+// Log full, fold the oldest quarter in. Past the undo horizon anyway.
 void bakeOldest() {
     int bake = MAX_EVENTS / 4;
     for (int i = 0; i < bake; i++) {
@@ -200,8 +196,7 @@ void applyEvent(const StrokeEvent& e) {
     strokeLog[logCount++] = e;
 }
 
-// Drop this device's newest stroke, then rebuild the patch it covered.
-// Replaying is what keeps a peer's overlapping strokes intact.
+// Replay rather than restore, or a peer overlapping us loses pixels
 uint16_t undoLastStroke(uint16_t dev) {
     if (!strokeLog || logCount == 0) return 0;
 
@@ -243,8 +238,7 @@ bool undoStroke(uint16_t dev, uint16_t stroke) {
 
     copyPatch(baseline, canvas, hole);
 
-    // Clipped, otherwise replaying an old stroke would paint over a newer
-    // one everywhere outside the patch
+    // Clipped, or an old stroke paints over a newer one
     canvas.setClipRect(hole.l, hole.t, hole.r - hole.l + 1, hole.b - hole.t + 1);
     for (int i = 0; i < logCount; i++) {
         if (overlaps(eventBox(strokeLog[i]), hole)) {
@@ -256,14 +250,13 @@ bool undoStroke(uint16_t dev, uint16_t stroke) {
     return true;
 }
 
-// Loading drops a finished picture straight in, so the baseline has to
-// match it and the log starts empty
+// A loaded picture becomes the baseline, log starts empty
 void syncBaseline() {
     memcpy(baseline.getBuffer(), canvas.getBuffer(), CANVAS_W * CANVAS_H * 2);
     logCount = 0;
 }
 
-// What patch of screen an event dirtied, for a partial push
+// Dirty patch, for a partial push
 void eventBounds(const StrokeEvent& e, int& l, int& t, int& r, int& b) {
     Box box = eventBox(e);
     l = box.l; t = box.t; r = box.r; b = box.b;

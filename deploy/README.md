@@ -44,18 +44,18 @@ renew, and the home IP is never exposed.
 These seed NVS on first boot. After that NVS wins, so changing broker or network
 does not need a rebuild.
 
-## Worth knowing
+## Notes
 
 - Cloudflare drops idle websockets after about 100 seconds. The firmware keepalive is
   30 seconds, well under it.
-- `persistence true` here and `clean_session false` on the board are a pair. If either
-  is missing, offline queueing fails quietly and you only find out by losing strokes.
+- `persistence true` here and `clean_session false` on the board are a pair. With only
+  one of them, offline queueing fails quietly.
 
-## The test that actually matters
+## Testing
 
-Pull one board off the network, draw on the other, bring the first back, and check the
-strokes it missed arrive. That is the one thing that silently does not work if the
-persistence settings are wrong.
+Pull one board off the network, draw on the other, bring the first back and check that
+the strokes it missed arrive. This is the part that fails quietly if the persistence
+settings are wrong.
 
-Test with two boards on genuinely different networks, not two on the same LAN. A LAN
-test proves nothing about the NAT traversal that is the whole point.
+Use two boards on different networks, not two on the same LAN. A LAN test says nothing
+about whether the NAT traversal works.

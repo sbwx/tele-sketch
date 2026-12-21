@@ -1,6 +1,5 @@
-// Just enough MQTT 3.1.1 over websockets to watch a room. Connect,
-// subscribe, read publishes, keep alive. No library, so the page works
-// on a LAN with no internet.
+// Just enough MQTT 3.1.1 over websockets to watch a room.
+// No library, so the page still works with no internet.
 
 function encodeLength(n) {
     const out = [];

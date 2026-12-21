@@ -38,7 +38,7 @@ void settingsLoad() {
 
     nvs_handle_t h;
     if (nvs_open(NVS_AREA, NVS_READWRITE, &h) != ESP_OK) {
-        // No store, fall back to whatever was built in
+        // No store, use what was built in
         snprintf(settings.ssid, sizeof(settings.ssid), "%s", CONFIG_TS_WIFI_SSID);
         snprintf(settings.pass, sizeof(settings.pass), "%s", CONFIG_TS_WIFI_PASS);
         snprintf(settings.uri, sizeof(settings.uri), "%s", CONFIG_TS_MQTT_URI);
@@ -96,7 +96,7 @@ void onWifiEvent(void* arg, esp_event_base_t base, int32_t id, void* data) {
     }
 }
 
-// Never blocks. The canvas comes up whether or not this ever connects.
+// Never blocks, the canvas comes up either way
 void wifiStart() {
     if (!settings.ssid[0]) {
         printf("No SSID set, staying offline\n");
@@ -119,7 +119,7 @@ void wifiStart() {
     esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onWifiEvent, NULL, NULL);
 
     wifi_config_t cfg = {};
-    // cfg is zeroed, so a bounded copy leaves the rest as NULs
+    // cfg is zeroed, a bounded copy leaves NULs
     memcpy(cfg.sta.ssid, settings.ssid, strnlen(settings.ssid, sizeof(cfg.sta.ssid)));
     memcpy(cfg.sta.password, settings.pass, strnlen(settings.pass, sizeof(cfg.sta.password)));
 
@@ -134,8 +134,7 @@ bool wifiUp() {
 }
 
 /* Link */
-// Two queues so the canvas stays on one thread and needs no locking:
-// the draw loop fills outbound, the client task fills inbound.
+// Two queues, so the canvas is only ever touched by the draw loop
 #include "freertos/queue.h"
 #include "mqtt_client.h"
 #include "esp_crt_bundle.h"
@@ -152,7 +151,7 @@ char topic_mine[96];
 char topic_theirs[96];
 char topic_presence[96];
 
-// Dropping the oldest keeps drawing smooth when the link is wedged
+// Drop the oldest, a wedged link must not stall drawing
 bool linkSend(const StrokeEvent& e) {
     if (!outbound) return false;
     if (xQueueSend(outbound, &e, 0) == pdTRUE) return true;
@@ -203,7 +202,7 @@ void onMqttEvent(void* arg, esp_event_base_t base, int32_t id, void* data) {
     }
 }
 
-// Batches whatever has piled up, a packet per segment would be all overhead
+// Batch up, a packet per segment is nearly all overhead
 void linkTask(void* arg) {
     uint8_t batch[BATCH_MAX * sizeof(StrokeEvent)];
 
@@ -249,11 +248,10 @@ void linkStart() {
     cfg.credentials.username = settings.user;
     cfg.credentials.authentication.password = settings.mqtt_pass;
 
-    // Under Cloudflare's roughly 100s idle cut off
+    // Under Cloudflare 100s idle cut off
     cfg.session.keepalive = 30;
 
-    // The broker holds our missed strokes while we are off. This and
-    // persistence on the broker are a pair, one without the other does nothing.
+    // Pairs with persistence on the broker, one without the other does nothing
     cfg.session.disable_clean_session = true;
 
     cfg.session.last_will.topic = topic_presence;

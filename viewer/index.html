@@ -105,7 +105,7 @@ function apply(e) {
     }
 
     if (e.flags & EV_UNDO) {
-        // Rebuilding from scratch is cheap here, unlike on the board
+        // Cheap to rebuild from scratch in a browser
         log = log.filter(p => !(p.dev === e.dev && p.stroke === e.stroke));
         repaint();
         return;
