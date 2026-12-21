@@ -60,8 +60,7 @@ LGFX_Sprite canvas(&lcd);
 LGFX_Sprite cursorSprite(&lcd); 
 adc_oneshot_unit_handle_t adc1_handle;
 
-/* Undo setup — bounding-box snapshots: each entry stores only the
-   rect of the canvas the stroke actually touched. */
+/* Undo setup */
 struct Snapshot {
     int x, y, w, h;
     uint16_t* buffer;
@@ -79,7 +78,7 @@ void pushSnapshot(Snapshot s) {
     }
 }
 
-// Save the entire canvas (used by Clear).
+// Whole canvas, for CLEAR
 void saveFullSnapshot() {
     uint16_t* buf = (uint16_t*)heap_caps_malloc(CANVAS_W * CANVAS_H * 2, MALLOC_CAP_SPIRAM);
     if (!buf) return;
@@ -87,7 +86,7 @@ void saveFullSnapshot() {
     pushSnapshot({0, 0, CANVAS_W, CANVAS_H, buf});
 }
 
-// Crop a rect out of a full pre-stroke buffer and push it as a snapshot.
+// Crop the dirty rect out of the pre-stroke copy
 void saveRectSnapshot(const uint16_t* fullBuf, int x, int y, int w, int h) {
     uint16_t* buf = (uint16_t*)heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
     if (!buf) return;
@@ -238,8 +237,7 @@ extern "C" void app_main(void)
 
     bool was_drawing = false;
 
-    /* Per-stroke pre-image + dirty bbox.
-       Allocated on press, cropped to bbox and committed on release. */
+    /* Stroke Snapshot State */
     uint16_t* pre_stroke_buf = nullptr;
     int dirty_l = 0, dirty_r = 0, dirty_t = 0, dirty_b = 0;
     bool dirty_valid = false;
@@ -386,14 +384,14 @@ extern "C" void app_main(void)
         bool moved = (curr_ix != prev_x || curr_iy != prev_y);
         bool drawing = (btn_draw == 0);
 
-        // On press: snapshot the full canvas to a scratch buffer and reset the bbox.
+        // Press -> copy canvas, reset box
         if (drawing && !was_drawing) {
             pre_stroke_buf = (uint16_t*)heap_caps_malloc(CANVAS_W * CANVAS_H * 2, MALLOC_CAP_SPIRAM);
             if (pre_stroke_buf) memcpy(pre_stroke_buf, canvas.getBuffer(), CANVAS_W * CANVAS_H * 2);
             dirty_valid = false;
         }
 
-        // On release: crop the pre-image to the dirty bbox and commit to the undo stack.
+        // Release -> save only what changed
         if (!drawing && was_drawing) {
             if (pre_stroke_buf) {
                 if (dirty_valid) {
